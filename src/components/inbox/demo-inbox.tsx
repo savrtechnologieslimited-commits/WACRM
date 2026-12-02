@@ -63,7 +63,7 @@ const INITIAL_CONVERSATIONS: DemoConversation[] = [
   },
 ];
 
-export function DemoInbox() {
+export function DemoInbox({ className }: { className?: string } = {}) {
   const [selectedNumberId, setSelectedNumberId] = useState<string | null>(null);
   const [selectedConversationId, setSelectedConversationId] = useState(
     INITIAL_CONVERSATIONS[0].id,
@@ -110,7 +110,12 @@ export function DemoInbox() {
   }
 
   return (
-    <section className="flex h-[calc(100vh-3.5rem)] min-h-[520px] flex-col overflow-hidden rounded-xl border border-border bg-card">
+    <section
+      className={cn(
+        'flex h-[calc(100vh-3.5rem)] min-h-[520px] flex-col overflow-hidden rounded-xl border border-border bg-card',
+        className,
+      )}
+    >
       <div className="flex shrink-0 gap-2 overflow-x-auto border-b border-border px-3 py-2">
         <button
           type="button"

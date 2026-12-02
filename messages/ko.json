@@ -141,7 +141,9 @@
   },
   "Inbox": {
     "page": {
-      "whatsappNotConnected": "WhatsApp®이 연결되어 있지 않습니다. 설정으로 이동해 계정을 연결하세요."
+      "whatsappNotConnected": "WhatsApp®이 연결되어 있지 않습니다.",
+      "whatsappConnectionIssue": "WhatsApp 연결 문제가 감지되었습니다. 하나 이상의 번호에서 메시지를 보내거나 받을 수 없을 수 있습니다.",
+      "openWhatsAppSettings": "WhatsApp 설정 열기"
     },
     "conversationList": {
       "searchPlaceholder": "대화 검색...",

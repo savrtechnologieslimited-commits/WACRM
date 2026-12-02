@@ -141,7 +141,9 @@
   },
   "Inbox": {
     "page": {
-      "whatsappNotConnected": "WhatsApp® is not connected. Go to Settings to connect your account."
+      "whatsappNotConnected": "WhatsApp® is not connected.",
+      "whatsappConnectionIssue": "A WhatsApp connection issue was detected. One or more numbers may not send or receive messages.",
+      "openWhatsAppSettings": "Open WhatsApp settings"
     },
     "conversationList": {
       "searchPlaceholder": "Search conversations...",

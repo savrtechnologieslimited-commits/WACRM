@@ -8,6 +8,7 @@ import {
   useMemo,
   useRef,
 } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { createClient } from '@/lib/supabase/client';
@@ -65,6 +66,9 @@ function InboxPageInner() {
   const [whatsappConnected, setWhatsappConnected] = useState<boolean | null>(
     null
   );
+  const [whatsappConnectionIssue, setWhatsappConnectionIssue] = useState<
+    'notConnected' | 'needsAttention' | null
+  >(null);
   const [inboxNumbers, setInboxNumbers] = useState<
     { id: string; label: string; isPrimary: boolean }[]
   >([]);
@@ -246,58 +250,108 @@ function InboxPageInner() {
     }
   }, []);
 
-  // Check WhatsApp connection status on mount
+  // Verify saved WhatsApp numbers with the same health endpoint as Settings.
   useEffect(() => {
+    let cancelled = false;
     const checkConnection = async () => {
-      const supabase = createClient();
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      const user = session?.user;
+      try {
+        const supabase = createClient();
+        const {
+          data: { session },
+          error: sessionError,
+        } = await supabase.auth.getSession();
+        if (sessionError) throw sessionError;
+        const user = session?.user;
+        if (!user || cancelled) return;
 
-      if (!user) return;
+        // Configs belong to the account, not the individual inbox user.
+        const { data: profile, error: profileError } = await supabase
+          .from('profiles')
+          .select('account_id')
+          .eq('user_id', user.id)
+          .maybeSingle();
+        if (profileError) throw profileError;
+        const accountId = profile?.account_id as string | undefined;
+        if (!accountId) {
+          setWhatsappConnected(false);
+          setWhatsappConnectionIssue('notConnected');
+          return;
+        }
 
-      // whatsapp_config may now have one row per connected number, so
-      // the previous `.eq('user_id', user.id)` would miss the row
-      // for any teammate who didn't personally save the config —
-      // the "WhatsApp not connected" banner would show in the
-      // shared inbox even though the admin had it configured.
-      // Resolve account_id via the profile and query all number rows.
-      const { data: profile } = await supabase
-        .from('profiles')
-        .select('account_id')
-        .eq('user_id', user.id)
-        .maybeSingle();
-      const accountId = profile?.account_id as string | undefined;
-      if (!accountId) {
-        setWhatsappConnected(false);
-        return;
-      }
+        const { data: configs, error: configError } = await supabase
+          .from('whatsapp_config')
+          .select('phone_number_id, display_phone_number, is_primary')
+          .eq('account_id', accountId)
+          .order('is_primary', { ascending: false });
+        if (configError) throw configError;
+        if (cancelled) return;
 
-      const { data: configs, error: configError } = await supabase
-        .from('whatsapp_config')
-        .select('status, phone_number_id, display_phone_number, is_primary')
-        .eq('account_id', accountId)
-        .order('is_primary', { ascending: false });
+        const rows = configs ?? [];
+        setInboxNumbers(
+          rows.map((row) => ({
+            id: row.phone_number_id,
+            label: row.display_phone_number || row.phone_number_id,
+            isPrimary: row.is_primary,
+          }))
+        );
+        if (rows.length === 0) {
+          setWhatsappConnected(false);
+          setWhatsappConnectionIssue('notConnected');
+          return;
+        }
 
-      if (configError) {
-        console.error('Failed to load WhatsApp inbox numbers:', configError);
+        const healthChecks = await Promise.all(
+          rows.map(async (row) => {
+            try {
+              const response = await fetch(
+                `/api/whatsapp/config?phone_number_id=${encodeURIComponent(row.phone_number_id)}`,
+                { cache: 'no-store' }
+              );
+              const payload = (await response.json()) as {
+                connected?: boolean;
+                reason?: string;
+                message?: string;
+                error?: string;
+              };
+              if (!response.ok || payload.connected !== true) {
+                console.warn(
+                  'WhatsApp inbox connection check needs attention:',
+                  {
+                    phoneNumberId: row.phone_number_id,
+                    reason: payload.reason,
+                    message: payload.message ?? payload.error,
+                  }
+                );
+                return false;
+              }
+              return true;
+            } catch (error) {
+              console.error(
+                `Failed to verify WhatsApp inbox number ${row.phone_number_id}:`,
+                error
+              );
+              return false;
+            }
+          })
+        );
+        if (cancelled) return;
+
+        setWhatsappConnected(healthChecks.some(Boolean));
+        setWhatsappConnectionIssue(
+          healthChecks.some((connected) => !connected) ? 'needsAttention' : null
+        );
+      } catch (error) {
+        console.error('Failed to check WhatsApp inbox connection:', error);
+        if (cancelled) return;
         setWhatsappConnected(null);
-        return;
+        setWhatsappConnectionIssue('needsAttention');
       }
-
-      const rows = configs ?? [];
-      setInboxNumbers(
-        rows.map((row) => ({
-          id: row.phone_number_id,
-          label: row.display_phone_number || row.phone_number_id,
-          isPrimary: row.is_primary,
-        }))
-      );
-      setWhatsappConnected(rows.some((row) => row.status === 'connected'));
     };
 
-    checkConnection();
+    void checkConnection();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // Handle realtime message events
@@ -654,18 +708,45 @@ function InboxPageInner() {
     [conversations, selectedInboxNumberId]
   );
 
+  const connectionNotice =
+    whatsappConnectionIssue === 'notConnected'
+      ? t('whatsappNotConnected')
+      : whatsappConnectionIssue === 'needsAttention'
+        ? t('whatsappConnectionIssue')
+        : null;
+
   if (whatsappConnected === false && inboxNumbers.length === 0) {
-    return <DemoInbox />;
+    return (
+      <div className="-m-4 flex h-[calc(100vh-3.5rem)] flex-col overflow-hidden sm:-m-6">
+        {connectionNotice && (
+          <div className="flex shrink-0 items-center justify-center gap-2 border-b border-amber-500/20 bg-amber-500/10 px-4 py-2">
+            <WifiOff className="h-4 w-4 text-amber-400" />
+            <p className="text-xs text-amber-400">{connectionNotice}</p>
+            <Link
+              className="text-xs text-amber-300 underline underline-offset-2"
+              href="/settings?tab=whatsapp"
+            >
+              {t('openWhatsAppSettings')}
+            </Link>
+          </div>
+        )}
+        <DemoInbox className="h-full min-h-0 flex-1" />
+      </div>
+    );
   }
 
   return (
     <div className="-m-4 flex h-[calc(100vh-3.5rem)] flex-col overflow-hidden sm:-m-6">
-      {/* WhatsApp connection banner — in the flex column, not absolute,
-          so it pushes the panels down instead of overlapping them. */}
-      {whatsappConnected === false && (
+      {connectionNotice && (
         <div className="flex shrink-0 items-center justify-center gap-2 border-b border-amber-500/20 bg-amber-500/10 px-4 py-2">
           <WifiOff className="h-4 w-4 text-amber-400" />
-          <p className="text-xs text-amber-400">{t('whatsappNotConnected')}</p>
+          <p className="text-xs text-amber-400">{connectionNotice}</p>
+          <Link
+            className="text-xs text-amber-300 underline underline-offset-2"
+            href="/settings?tab=whatsapp"
+          >
+            {t('openWhatsAppSettings')}
+          </Link>
         </div>
       )}
 
