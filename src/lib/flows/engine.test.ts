@@ -1200,6 +1200,31 @@ describe('handoff acknowledgement', () => {
     );
     expect(result).toMatchObject({ consumed: true, outcome: 'handed_off' });
   });
+
+  it('uses the unique visible title when a button reply ID no longer matches', async () => {
+    const result = await dispatch({
+      kind: 'interactive_reply',
+      reply_id: 'old_agent_reply_id',
+      reply_title: 'Speak to Agent',
+      meta_message_id: 'agent-handoff-stale-id',
+    });
+
+    expect(result).toMatchObject({ consumed: true, outcome: 'handed_off' });
+    expect(h.sendText).toHaveBeenCalledWith(
+      expect.objectContaining({
+        text: 'Thanks for reaching out! A member of our team will get back to you shortly.',
+      })
+    );
+    expect(h.state.events).not.toContainEqual(
+      expect.objectContaining({ event_type: 'fallback_fired' })
+    );
+    expect(h.state.updates).toContainEqual(
+      expect.objectContaining({
+        table: 'flow_runs',
+        row: expect.objectContaining({ status: 'handed_off' }),
+      })
+    );
+  });
 });
 
 describe('visual Travel CRM actions in the flow engine', () => {

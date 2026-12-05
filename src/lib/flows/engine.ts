@@ -109,6 +109,29 @@ export function matchReplyId(
   return null;
 }
 
+function matchReplyTitle(
+  node: { node_type: string; config: Record<string, unknown> },
+  reply_title: string
+): string | null {
+  const title = reply_title.trim().toLowerCase();
+  if (!title) return null;
+
+  let options: { title: string; next_node_key: string }[];
+  if (node.node_type === 'send_buttons') {
+    const cfg = node.config as unknown as SendButtonsNodeConfig;
+    options = cfg.buttons ?? [];
+  } else if (node.node_type === 'send_list') {
+    const cfg = node.config as unknown as SendListNodeConfig;
+    options = cfg.sections?.flatMap((section) => section.rows ?? []) ?? [];
+  } else {
+    return null;
+  }
+  const matches = options.filter(
+    (option) => option.title.trim().toLowerCase() === title
+  );
+  return matches.length === 1 ? (matches[0].next_node_key ?? null) : null;
+}
+
 /**
  * Case-insensitive contains/exact match against a list of keywords.
  * Used by the trigger evaluator. Stable enough that the v3 builder
@@ -2460,7 +2483,9 @@ async function handleReplyForActiveRun(
       }
       matched = result.kind === 'matched' ? result.nextNodeKey : null;
     } else {
-      matched = matchReplyId(currentNode, message.reply_id);
+      matched =
+        matchReplyId(currentNode, message.reply_id) ??
+        matchReplyTitle(currentNode, message.reply_title);
     }
   } else if (
     message.kind === 'text' &&
