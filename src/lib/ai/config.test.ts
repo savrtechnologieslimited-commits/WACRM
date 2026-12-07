@@ -43,6 +43,15 @@ describe('loadAiConfig requireActive', () => {
     expect(config!.apiKey).toBe('plain:enc-key')
   })
 
+  it('loads NVIDIA as a configured provider', async () => {
+    const config = await loadAiConfig(
+      dbReturning({ ...ROW, provider: 'nvidia' }),
+      'acct',
+      { requireActive: false },
+    )
+    expect(config?.provider).toBe('nvidia')
+  })
+
   it('returns null when there is no row', async () => {
     expect(
       await loadAiConfig(dbReturning(null), 'acct', { requireActive: false }),

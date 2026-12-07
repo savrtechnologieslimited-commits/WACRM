@@ -192,3 +192,42 @@ describe('generateReply — Anthropic', () => {
     expect(body.messages).toHaveLength(1)
   })
 })
+
+describe('generateReply — NVIDIA NIM', () => {
+  it('calls the OpenAI-compatible endpoint and parses the reply and usage', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      okResponse({
+        choices: [{ message: { content: 'NVIDIA reply' } }],
+        usage: { prompt_tokens: 20, completion_tokens: 5, total_tokens: 25 },
+      }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    const res = await generateReply({
+      config: config({
+        provider: 'nvidia',
+        model: 'meta/llama-3.1-8b-instruct',
+        apiKey: 'nvapi-test',
+      }),
+      systemPrompt: 'sys',
+      messages: [{ role: 'user', content: 'Hi' }],
+    })
+
+    expect(res).toEqual({
+      text: 'NVIDIA reply',
+      handoff: false,
+      usage: { promptTokens: 20, completionTokens: 5, totalTokens: 25 },
+    })
+    const [url, opts] = fetchMock.mock.calls[0]
+    expect(url).toBe('https://integrate.api.nvidia.com/v1/chat/completions')
+    expect(opts.headers.Authorization).toBe('Bearer nvapi-test')
+    expect(JSON.parse(opts.body)).toMatchObject({
+      model: 'meta/llama-3.1-8b-instruct',
+      max_tokens: 1024,
+      messages: [
+        { role: 'system', content: 'sys' },
+        { role: 'user', content: 'Hi' },
+      ],
+    })
+  })
+})

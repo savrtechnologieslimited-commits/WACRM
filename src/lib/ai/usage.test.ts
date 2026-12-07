@@ -45,6 +45,21 @@ describe('logAiUsage', () => {
     expect(from).not.toHaveBeenCalled()
   })
 
+  it('records NVIDIA provider usage', async () => {
+    const { db, insert } = fakeDb()
+    await logAiUsage(db, {
+      accountId: 'acct-1',
+      conversationId: null,
+      mode: 'draft',
+      provider: 'nvidia',
+      model: 'meta/llama-3.1-8b-instruct',
+      usage: { promptTokens: 12, completionTokens: 4, totalTokens: 16 },
+    })
+    expect(insert).toHaveBeenCalledWith(
+      expect.objectContaining({ provider: 'nvidia', model: 'meta/llama-3.1-8b-instruct' }),
+    )
+  })
+
   it('never throws when the insert errors', async () => {
     const insert = vi.fn().mockResolvedValue({ error: { message: 'boom' } })
     const db = { from: vi.fn(() => ({ insert })) } as unknown as SupabaseClient

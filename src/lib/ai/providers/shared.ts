@@ -1,7 +1,7 @@
 import { AiError, type AiUsage, type ChatMessage } from '../types'
 
 // ============================================================
-// Bits shared by the OpenAI + Anthropic adapters.
+// Bits shared by the OpenAI-compatible and Anthropic adapters.
 // ============================================================
 
 export interface ProviderArgs {

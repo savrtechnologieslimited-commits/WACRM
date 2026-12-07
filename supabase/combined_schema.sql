@@ -4142,7 +4142,7 @@ CREATE TABLE IF NOT EXISTS ai_configs (
   id                                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   account_id                        uuid NOT NULL UNIQUE REFERENCES accounts(id) ON DELETE CASCADE,
   created_by                        uuid REFERENCES auth.users(id) ON DELETE SET NULL,
-  provider                          text NOT NULL CHECK (provider IN ('openai', 'anthropic')),
+  provider                          text NOT NULL CHECK (provider IN ('openai', 'anthropic', 'nvidia')),
   model                             text NOT NULL,
   api_key                           text NOT NULL,            -- AES-256-GCM-encrypted BYO provider key
   system_prompt                     text,                     -- business context / persona / tone
@@ -4645,7 +4645,7 @@ CREATE TABLE IF NOT EXISTS ai_usage_log (
   conversation_id   uuid REFERENCES conversations(id) ON DELETE SET NULL,
   -- 'auto_reply' | 'draft' — which surface spent the tokens.
   mode              text NOT NULL CHECK (mode IN ('auto_reply', 'draft')),
-  provider          text NOT NULL CHECK (provider IN ('openai', 'anthropic')),
+  provider          text NOT NULL CHECK (provider IN ('openai', 'anthropic', 'nvidia')),
   model             text NOT NULL,
   prompt_tokens     integer NOT NULL DEFAULT 0,
   completion_tokens integer NOT NULL DEFAULT 0,
