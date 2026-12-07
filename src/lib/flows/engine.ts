@@ -781,24 +781,38 @@ export function dynamicListPage(
 ): {
   rows: Array<{ id: string; title: string; description?: string }>;
   page: number;
+  pageCount: number;
 } {
+  const noneOption = options.find((option) => option.isNone);
+  const destinationOptions = options.filter((option) => !option.isNone);
   const pageSize = options.length > 10 ? DYNAMIC_PAGE_SIZE : 10;
-  const pageCount = Math.max(1, Math.ceil(options.length / pageSize));
+  const pageCount = Math.max(
+    1,
+    Math.ceil(destinationOptions.length / pageSize)
+  );
   const page = Math.min(
     Math.max(Math.floor(requestedPage) || 0, 0),
     pageCount - 1
   );
   const start = page * pageSize;
-  const rows = options.slice(start, start + pageSize).map((option) => ({
-    id: `__flow_dynamic_option__:${option.id}`,
-    title: option.title,
-    ...(option.description ? { description: option.description } : {}),
-  }));
+  const rows = destinationOptions
+    .slice(start, start + pageSize)
+    .map((option) => ({
+      id: `__flow_dynamic_option__:${option.id}`,
+      title: option.title,
+      ...(option.description ? { description: option.description } : {}),
+    }));
+  if (page === 0 && noneOption) {
+    rows.push({
+      id: `__flow_dynamic_option__:${noneOption.id}`,
+      title: noneOption.title,
+    });
+  }
   if (page > 0)
     rows.push({ id: DYNAMIC_PAGE_PREVIOUS, title: 'Previous page' });
   if (page < pageCount - 1)
     rows.push({ id: DYNAMIC_PAGE_NEXT, title: 'Next page' });
-  return { rows, page };
+  return { rows, page, pageCount };
 }
 
 async function sendDynamicListAndSuspend(
@@ -858,8 +872,7 @@ async function handleDynamicListReply(
   const pageKey = cfg.dynamic_page_var || `${cfg.dynamic_source_var}_page`;
   const currentPage = Number(run.vars[pageKey] ?? 0);
   if (replyId === DYNAMIC_PAGE_NEXT || replyId === DYNAMIC_PAGE_PREVIOUS) {
-    const pageSize = options.length > 10 ? DYNAMIC_PAGE_SIZE : 10;
-    const pageCount = Math.max(1, Math.ceil(options.length / pageSize));
+    const { pageCount } = dynamicListPage(options, currentPage);
     const nextPage = Math.min(
       Math.max(currentPage + (replyId === DYNAMIC_PAGE_NEXT ? 1 : -1), 0),
       pageCount - 1

@@ -182,6 +182,43 @@ describe('dynamic send-list helpers', () => {
     ]);
   });
 
+  it('shows eight destinations, then None and Next page on the first page', () => {
+    const options = getDynamicListOptions(
+      {
+        vars: {
+          destinations: Array.from({ length: 12 }, (_, index) => ({
+            destination_id: `dest-${index}`,
+            destination_name: `Destination ${index}`,
+          })),
+        },
+      } as unknown as FlowRunRow,
+      {
+        dynamic_source_var: 'destinations',
+        dynamic_title_field: 'destination_name',
+        dynamic_reply_id_field: 'destination_id',
+        include_none_option: true,
+      } as SendListNodeConfig
+    );
+
+    const firstPage = dynamicListPage(options, 0).rows;
+
+    expect(firstPage.slice(0, 8).map((row) => row.id)).toEqual(
+      Array.from(
+        { length: 8 },
+        (_, index) => `__flow_dynamic_option__:dest-${index}`
+      )
+    );
+    expect(firstPage[8]).toEqual({
+      id: '__flow_dynamic_option__:__flow_dynamic_none__',
+      title: 'None',
+    });
+    expect(firstPage[9]).toEqual({
+      id: '__flow_dynamic_page__:next',
+      title: 'Next page',
+    });
+    expect(firstPage).toHaveLength(10);
+  });
+
   it('pages dynamic options into WhatsApp list limits and preserves nested values for interpolation', () => {
     const options = Array.from({ length: 19 }, (_, index) => ({
       id: `id-${index}`,
@@ -1222,6 +1259,90 @@ describe('handoff acknowledgement', () => {
       expect.objectContaining({
         table: 'flow_runs',
         row: expect.objectContaining({ status: 'handed_off' }),
+      })
+    );
+  });
+});
+
+describe('dynamic list page navigation', () => {
+  beforeEach(() => {
+    h.state.activeRuns = [
+      {
+        ...RUN,
+        current_node_key: 'choose',
+        vars: {
+          destinations: Array.from({ length: 16 }, (_, index) => ({
+            destination_id: `dest-${index}`,
+            destination_name: `Destination ${index}`,
+          })),
+        },
+      },
+    ];
+    h.state.nodes = [
+      {
+        id: 'choose-node',
+        flow_id: 'flow-1',
+        node_key: 'choose',
+        node_type: 'send_list',
+        config: {
+          text: 'Choose a destination',
+          button_label: 'View destinations',
+          dynamic_source_var: 'destinations',
+          dynamic_title_field: 'destination_name',
+          dynamic_reply_id_field: 'destination_id',
+          include_none_option: true,
+          none_next_node_key: 'details',
+          dynamic_next_node_key: 'details',
+        },
+      },
+      {
+        id: 'details-node',
+        flow_id: 'flow-1',
+        node_key: 'details',
+        node_type: 'end',
+        config: {},
+      },
+    ];
+    h.state.events = [];
+    h.state.updates = [];
+    h.sendList.mockClear();
+  });
+
+  it('treats Next page as navigation and sends the next destination page', async () => {
+    const result = await dispatch({
+      kind: 'interactive_reply',
+      reply_id: '__flow_dynamic_page__:next',
+      reply_title: 'Next page',
+      meta_message_id: 'm-dynamic-next-page',
+    });
+
+    expect(result).toMatchObject({ consumed: true, outcome: 'advanced' });
+    expect(h.sendList).toHaveBeenCalledTimes(1);
+    const rows = h.sendList.mock.calls[0][0].sections[0].rows;
+    expect(rows.map((row) => row.id)).toContain(
+      '__flow_dynamic_option__:dest-8'
+    );
+    expect(rows.map((row) => row.id)).toContain(
+      '__flow_dynamic_page__:previous'
+    );
+    expect(rows.map((row) => row.id)).not.toContain(
+      '__flow_dynamic_option__:__flow_dynamic_none__'
+    );
+    expect(rows.map((row) => row.id)).not.toContain(
+      '__flow_dynamic_page__:next'
+    );
+    expect(h.state.events).not.toContainEqual(
+      expect.objectContaining({
+        event_type: 'node_entered',
+        payload: expect.objectContaining({ dynamic_selection: true }),
+      })
+    );
+    expect(h.state.updates).toContainEqual(
+      expect.objectContaining({
+        table: 'flow_runs',
+        row: expect.objectContaining({
+          vars: expect.objectContaining({ destinations_page: 1 }),
+        }),
       })
     );
   });
