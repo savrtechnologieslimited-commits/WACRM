@@ -1,6 +1,7 @@
 export interface FlowNotificationSettings {
   on_completion: boolean;
   destination_selected_enabled: boolean;
+  handoff_notification_enabled: boolean;
 }
 
 export function getFlowNotificationSettings(
@@ -27,6 +28,10 @@ export function getFlowNotificationSettings(
     destination_selected_enabled:
       typeof settings.destination_selected_enabled === 'boolean'
         ? settings.destination_selected_enabled
+        : false,
+    handoff_notification_enabled:
+      typeof settings.handoff_notification_enabled === 'boolean'
+        ? settings.handoff_notification_enabled
         : false,
   };
 }

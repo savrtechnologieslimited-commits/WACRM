@@ -52,6 +52,7 @@ import {
   getTravelCrmDestination,
   getTravelCrmDestinations,
   notifyTravelCrmDestinationSelected,
+  notifyTravelCrmHandoffRequested,
   shouldNotifyCrmOnFlowCompletion,
   type TravelCrmDestination,
   type TravelCrmEnquiryPayload,
@@ -1215,25 +1216,9 @@ async function handoffFromDestinationPicker(
       .update({ status: 'pending', updated_at: new Date().toISOString() })
       .eq('id', run.conversation_id);
   }
+  await sendTravelCrmHandoffNotificationIfEnabled(db, run, node.node_key);
   await logEvent(db, run.id, 'handoff', node.node_key, { reason });
   await endRun(db, run.id, 'handed_off', reason);
-}
-
-function isAgentHandoffRequest(text: string): boolean {
-  const normalized = text
-    .toLowerCase()
-    .replace(/[.!?,]/g, '')
-    .trim()
-    .replace(/\s+/g, ' ');
-  return [
-    'agent',
-    'speak to agent',
-    'speak with agent',
-    'talk to agent',
-    'talk with agent',
-    'please connect me to an agent',
-    'connect me to an agent',
-  ].includes(normalized);
 }
 
 async function executeHandoff(
@@ -1247,6 +1232,9 @@ async function executeHandoff(
     run.vars.travel_type === 'domestic' ||
     run.vars.travel_type === 'international' ||
     Array.isArray(run.vars.__travel_crm_destinations);
+  const notifyTravelCrm = hasTravelCrmContext
+    ? await shouldNotifyTravelCrmOnHandoff(db, run, node.node_key)
+    : false;
   if (hasTravelCrmContext) {
     try {
       const payload = await buildTravelCrmEnquiryPayload(
@@ -1266,6 +1254,7 @@ async function executeHandoff(
         true,
         true
       );
+      payload.notify_on_completion = notifyTravelCrm;
       const enquiry = await completeTravelCrmEnquiry(payload);
       const { error: varsError } = await db
         .from('flow_runs')
@@ -1299,6 +1288,8 @@ async function executeHandoff(
             : 'completion failed',
       });
     }
+  } else {
+    await sendTravelCrmHandoffNotificationIfEnabled(db, run, node.node_key);
   }
   if (run.conversation_id && run.contact_id) {
     try {
@@ -1339,6 +1330,66 @@ async function executeHandoff(
     assigned_to: cfg.assign_to ?? null,
   });
   await endRun(db, run.id, 'handed_off', 'handoff_node');
+}
+
+async function shouldNotifyTravelCrmOnHandoff(
+  db: AdminClient,
+  run: FlowRunRow,
+  nodeKey: string
+): Promise<boolean> {
+  const { data: flow, error } = await db
+    .from('flows')
+    .select('trigger_config')
+    .eq('id', run.flow_id)
+    .maybeSingle();
+  if (error || !flow) {
+    await logEvent(db, run.id, 'error', nodeKey, {
+      reason: 'travel_crm_handoff_notification_settings_load_failed',
+      detail: error?.message ?? 'The flow was not found.',
+    });
+    return false;
+  }
+  return getFlowNotificationSettings(flow.trigger_config)
+    .handoff_notification_enabled;
+}
+
+async function sendTravelCrmHandoffNotificationIfEnabled(
+  db: AdminClient,
+  run: FlowRunRow,
+  nodeKey: string
+): Promise<void> {
+  if (!(await shouldNotifyTravelCrmOnHandoff(db, run, nodeKey))) return;
+  try {
+    const payload = await buildTravelCrmEnquiryPayload(
+      db,
+      run,
+      {
+        customer_name: 'customer_name',
+        travel_date: 'travel_date',
+        adults: 'adults',
+        children: 'children',
+        departure_city: 'departure_city',
+        budget: 'budget',
+        special_requirements: 'special_requirements',
+        whatsapp_number: 'whatsapp_number',
+        email: 'email',
+      },
+      true,
+      true
+    );
+    await notifyTravelCrmHandoffRequested(payload);
+    await logEvent(db, run.id, 'node_entered', nodeKey, {
+      notification: 'travel_crm_handoff_requested',
+    });
+  } catch (err) {
+    await logEvent(db, run.id, 'error', nodeKey, {
+      reason: 'travel_crm_handoff_notification_failed',
+      detail:
+        err instanceof Error
+          ? err.message.slice(0, 300)
+          : 'notification failed',
+    });
+  }
 }
 
 /**
@@ -2699,6 +2750,11 @@ async function handleReplyForActiveRun(
         .update({ status: 'pending', updated_at: new Date().toISOString() })
         .eq('id', run.conversation_id);
     }
+    await sendTravelCrmHandoffNotificationIfEnabled(
+      db,
+      run,
+      run.current_node_key
+    );
     await logEvent(db, run.id, 'handoff', run.current_node_key, {
       reason: 'fallback_exhausted',
     });

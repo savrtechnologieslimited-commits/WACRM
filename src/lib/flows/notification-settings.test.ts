@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { getFlowNotificationSettings } from './notification-settings';
 
 describe('per-flow notification settings', () => {
-  it('provides legacy-compatible completion and destination-selection defaults', () => {
+  it('defaults optional flow notifications off except for legacy completion alerts', () => {
     expect(getFlowNotificationSettings({})).toEqual({
       on_completion: true,
       destination_selected_enabled: false,
+      handoff_notification_enabled: false,
     });
   });
 
@@ -15,11 +16,13 @@ describe('per-flow notification settings', () => {
         notification_settings: {
           on_completion: false,
           destination_selected_enabled: true,
+          handoff_notification_enabled: true,
         },
       })
     ).toEqual({
       on_completion: false,
       destination_selected_enabled: true,
+      handoff_notification_enabled: true,
     });
   });
 
@@ -31,6 +34,7 @@ describe('per-flow notification settings', () => {
     ).toEqual({
       on_completion: false,
       destination_selected_enabled: false,
+      handoff_notification_enabled: false,
     });
   });
 });

@@ -234,6 +234,29 @@ export function EditorHeader() {
             aria-label={t('destinationSelectedNotificationOption')}
           />
         </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 pl-6">
+          <p className="text-foreground text-sm">
+            {t('handoffNotificationOption')}
+          </p>
+          <Switch
+            checked={
+              notificationSettings.handoff_notification_enabled
+            }
+            onCheckedChange={(checked) =>
+              setState((current) => ({
+                ...current,
+                trigger_config: {
+                  ...current.trigger_config,
+                  notification_settings: {
+                    ...getFlowNotificationSettings(current.trigger_config),
+                    handoff_notification_enabled: !!checked,
+                  },
+                },
+              }))
+            }
+            aria-label={t('handoffNotificationOption')}
+          />
+        </div>
       </div>
     </div>
   );

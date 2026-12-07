@@ -1343,6 +1343,7 @@
       "notificationSettingsHelp": "Choose which events notify the Travel CRM team for this flow. Selected destination assignees are notified; None or unassigned destinations go to admins and managers.",
       "completionNotificationOption": "When the customer completes the flow",
       "destinationSelectedNotificationOption": "When the customer selects a destination",
+      "handoffNotificationOption": "When the customer is handed off to an agent",
       "destinationSelectedNotificationHelp": "Notify immediately that someone showed interest in this destination through WhatsApp."
     }
   },

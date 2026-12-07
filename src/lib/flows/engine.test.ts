@@ -1238,6 +1238,225 @@ describe('handoff acknowledgement', () => {
     expect(result).toMatchObject({ consumed: true, outcome: 'handed_off' });
   });
 
+  it('notifies Travel CRM when a customer requests an agent before choosing a destination', async () => {
+    h.state.flows = [
+      {
+        ...FLOW,
+        name: 'Travel OG flow',
+        trigger_config: {
+          notification_settings: {
+            handoff_notification_enabled: true,
+          },
+        },
+      },
+    ];
+    h.state.contacts = [
+      {
+        id: 'ct-1',
+        name: 'Sam',
+        phone: '+919876543210',
+        email: null,
+      },
+    ];
+    vi.stubEnv(
+      'TRAVEL_CRM_FLOW_SYNC_URL',
+      'https://travel.example/api/wacrm/flow-completed'
+    );
+    vi.stubEnv('WACRM_BRIDGE_SECRET', 'a-32-byte-or-longer-shared-bridge-secret');
+    const request = vi.fn(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        void input;
+        void init;
+        return new Response(null, { status: 200 });
+      }
+    );
+    vi.stubGlobal('fetch', request);
+
+    const result = await dispatch({
+      kind: 'interactive_reply',
+      reply_id: 'agent',
+      reply_title: 'Speak to Agent',
+      meta_message_id: 'agent-handoff-notification',
+    });
+
+    expect(result).toMatchObject({ consumed: true, outcome: 'handed_off' });
+    expect(h.state.events).toContainEqual(
+      expect.objectContaining({
+        event_type: 'node_entered',
+        node_key: 'agent_handoff',
+        payload: expect.objectContaining({
+          notification: 'travel_crm_handoff_requested',
+        }),
+      })
+    );
+    expect(request).toHaveBeenCalledTimes(1);
+    const init = request.mock.calls[0]?.[1];
+    if (!init) throw new Error('Travel CRM handoff notification was not sent.');
+    expect(JSON.parse(String(init.body))).toMatchObject({
+      flow_name: 'Travel OG flow',
+      is_partial: true,
+      handoff_requested: true,
+      notify_on_completion: true,
+      contact: { name: 'Sam', phone: '+919876543210' },
+      destination: null,
+    });
+  });
+
+  it('does not send an optional handoff notification when the flow setting is off', async () => {
+    h.state.contacts = [
+      {
+        id: 'ct-1',
+        name: 'Sam',
+        phone: '+919876543210',
+        email: null,
+      },
+    ];
+    vi.stubEnv(
+      'TRAVEL_CRM_FLOW_SYNC_URL',
+      'https://travel.example/api/wacrm/flow-completed'
+    );
+    vi.stubEnv('WACRM_BRIDGE_SECRET', 'a-32-byte-or-longer-shared-bridge-secret');
+    const request = vi.fn(async () => new Response(null, { status: 200 }));
+    vi.stubGlobal('fetch', request);
+
+    await dispatch({
+      kind: 'interactive_reply',
+      reply_id: 'agent',
+      reply_title: 'Speak to Agent',
+      meta_message_id: 'agent-handoff-notification-disabled',
+    });
+
+    expect(request).not.toHaveBeenCalled();
+    expect(h.state.events).not.toContainEqual(
+      expect.objectContaining({
+        event_type: 'node_entered',
+        payload: expect.objectContaining({
+          notification: 'travel_crm_handoff_requested',
+        }),
+      })
+    );
+  });
+
+  it('notifies for any handoff choice when the flow setting is on', async () => {
+    h.state.flows = [
+      {
+        ...FLOW,
+        name: 'Test Flow',
+        trigger_config: {
+          notification_settings: {
+            handoff_notification_enabled: true,
+          },
+        },
+      },
+    ];
+    const menuNode = h.state.nodes[0] as {
+      config: { buttons: Array<{ title: string }> };
+    };
+    menuNode.config.buttons[0].title = 'Contact the office';
+    h.state.contacts = [
+      {
+        id: 'ct-1',
+        name: 'Sam',
+        phone: '+919876543210',
+        email: null,
+      },
+    ];
+    vi.stubEnv(
+      'TRAVEL_CRM_FLOW_SYNC_URL',
+      'https://travel.example/api/wacrm/flow-completed'
+    );
+    vi.stubEnv('WACRM_BRIDGE_SECRET', 'a-32-byte-or-longer-shared-bridge-secret');
+    const request = vi.fn(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        void input;
+        void init;
+        return new Response(null, { status: 200 });
+      }
+    );
+    vi.stubGlobal('fetch', request);
+
+    const result = await dispatch({
+      kind: 'interactive_reply',
+      reply_id: 'agent',
+      reply_title: 'Contact the office',
+      meta_message_id: 'other-handoff-notification',
+    });
+
+    expect(result).toMatchObject({ consumed: true, outcome: 'handed_off' });
+    expect(h.state.events).toContainEqual(
+      expect.objectContaining({
+        event_type: 'node_entered',
+        node_key: 'agent_handoff',
+        payload: expect.objectContaining({
+          notification: 'travel_crm_handoff_requested',
+        }),
+      })
+    );
+    expect(request).toHaveBeenCalledTimes(1);
+    const init = request.mock.calls[0]?.[1];
+    if (!init) throw new Error('Travel CRM handoff notification was not sent.');
+    expect(JSON.parse(String(init.body))).toMatchObject({
+      handoff_requested: true,
+      notify_on_completion: true,
+    });
+  });
+
+  it('notifies for a fallback handoff when enabled for the flow', async () => {
+    h.state.flows = [
+      {
+        ...FLOW,
+        name: 'Test Flow',
+        fallback_policy: {
+          ...FLOW.fallback_policy,
+          max_reprompts: 0,
+          on_exhaust: 'handoff',
+        },
+        trigger_config: {
+          notification_settings: {
+            handoff_notification_enabled: true,
+          },
+        },
+      },
+    ];
+    h.state.contacts = [
+      {
+        id: 'ct-1',
+        name: 'Sam',
+        phone: '+919876543210',
+        email: null,
+      },
+    ];
+    vi.stubEnv(
+      'TRAVEL_CRM_FLOW_SYNC_URL',
+      'https://travel.example/api/wacrm/flow-completed'
+    );
+    vi.stubEnv('WACRM_BRIDGE_SECRET', 'a-32-byte-or-longer-shared-bridge-secret');
+    const request = vi.fn(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        void input;
+        void init;
+        return new Response(null, { status: 200 });
+      }
+    );
+    vi.stubGlobal('fetch', request);
+
+    const result = await dispatch({
+      kind: 'interactive_reply',
+      reply_id: 'unknown',
+      reply_title: 'Unknown choice',
+      meta_message_id: 'fallback-handoff-notification',
+    });
+
+    expect(result).toMatchObject({ consumed: true, outcome: 'handed_off' });
+    expect(request).toHaveBeenCalledTimes(1);
+    const init = request.mock.calls[0]?.[1];
+    if (!init) throw new Error('Travel CRM handoff notification was not sent.');
+    expect(JSON.parse(String(init.body))).toMatchObject({
+      handoff_requested: true,
+      notify_on_completion: true,
+    });
+  });
+
   it('uses the unique visible title when a button reply ID no longer matches', async () => {
     const result = await dispatch({
       kind: 'interactive_reply',

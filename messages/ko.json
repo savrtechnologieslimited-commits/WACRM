@@ -1343,6 +1343,7 @@
       "notificationSettingsHelp": "이 플로우에서 Travel CRM 팀에 알릴 이벤트를 선택하세요. 목적지 담당자에게 알리며, 목적지가 없거나 담당자가 없으면 관리자와 매니저에게 알립니다.",
       "completionNotificationOption": "고객이 플로우를 완료할 때",
       "destinationSelectedNotificationOption": "고객이 목적지를 선택할 때",
+      "handoffNotificationOption": "고객이 상담원에게 연결될 때",
       "destinationSelectedNotificationHelp": "누군가 WhatsApp으로 이 목적지에 관심을 보였다는 알림을 즉시 보냅니다."
     }
   },

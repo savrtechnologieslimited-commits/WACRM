@@ -160,6 +160,27 @@ export async function notifyTravelCrmDestinationSelected(
   }
 }
 
+export async function notifyTravelCrmHandoffRequested(
+  payload: TravelCrmEnquiryPayload
+): Promise<void> {
+  const endpoint = process.env.TRAVEL_CRM_FLOW_SYNC_URL;
+  const response = await signedTravelCrmPost(
+    endpoint,
+    {
+      ...payload,
+      is_partial: true,
+      handoff_requested: true,
+      notify_on_completion: true,
+    },
+    10_000
+  );
+  if (!response.ok) {
+    throw new Error(
+      `Travel CRM handoff notification returned HTTP ${response.status}.`
+    );
+  }
+}
+
 function isTravelCrmEnquiryResult(
   value: unknown
 ): value is TravelCrmEnquiryResult {
